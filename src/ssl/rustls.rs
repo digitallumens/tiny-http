@@ -91,6 +91,10 @@ impl RustlsContext {
         Ok(Self(Arc::new(tls_conf)))
     }
 
+    pub(crate) fn from_arc(config: Arc<rustls::ServerConfig>) -> Self {
+        Self(config)
+    }
+
     pub(crate) fn accept(
         &self,
         stream: Connection,

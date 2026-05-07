@@ -184,7 +184,42 @@ pub struct ServerConfig {
     pub ssl: Option<SslConfig>,
 }
 
-/// Configuration of the server for SSL.
+/// Configuration of the server for SSL (Rustls).
+///
+/// Use [`SslConfig::Pem`] for PEM-encoded certificate and key, or [`SslConfig::Rustls`] with a
+/// pre-built [`rustls::ServerConfig`] (e.g. external signing keys).
+#[cfg(feature = "ssl-rustls")]
+#[derive(Clone)]
+pub enum SslConfig {
+    /// PEM-encoded certificate chain and private key (existing behavior).
+    Pem {
+        /// Certificate chain in PEM form.
+        certificate: Vec<u8>,
+        /// Private key in PEM form.
+        private_key: Vec<u8>,
+    },
+    /// Pre-built Rustls server configuration.
+    Rustls(Arc<rustls::ServerConfig>),
+}
+
+#[cfg(feature = "ssl-rustls")]
+impl std::fmt::Debug for SslConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SslConfig::Pem { .. } => f.debug_struct("SslConfig::Pem").finish_non_exhaustive(),
+            SslConfig::Rustls(_) => f
+                .debug_tuple("SslConfig::Rustls")
+                .field(&"<ServerConfig>")
+                .finish(),
+        }
+    }
+}
+
+/// Configuration of the server for SSL (OpenSSL or native-tls).
+#[cfg(all(
+    any(feature = "ssl-openssl", feature = "ssl-native-tls"),
+    not(feature = "ssl-rustls")
+))]
 #[derive(Debug, Clone)]
 pub struct SslConfig {
     /// Contains the public certificate to send to clients.
@@ -285,26 +320,47 @@ impl Server {
         ))]
         type SslContext = crate::ssl::SslContextImpl;
         let ssl: Option<SslContext> = {
-            match ssl_config {
-                #[cfg(any(
-                    feature = "ssl-openssl",
-                    feature = "ssl-rustls",
-                    feature = "ssl-native-tls"
-                ))]
-                Some(config) => Some(SslContext::from_pem(
-                    config.certificate,
-                    Zeroizing::new(config.private_key),
-                )?),
-                #[cfg(not(any(
-                    feature = "ssl-openssl",
-                    feature = "ssl-rustls",
-                    feature = "ssl-native-tls"
-                )))]
-                Some(_) => return Err(
-                    "Building a server with SSL requires enabling the `ssl` feature in tiny-http"
-                        .into(),
-                ),
-                None => None,
+            #[cfg(feature = "ssl-rustls")]
+            {
+                match ssl_config {
+                    Some(config) => Some(match config {
+                        SslConfig::Pem {
+                            certificate,
+                            private_key,
+                        } => SslContext::from_pem(certificate, Zeroizing::new(private_key))?,
+                        SslConfig::Rustls(cfg) => SslContext::from_arc(cfg),
+                    }),
+                    None => None,
+                }
+            }
+            #[cfg(all(
+                any(feature = "ssl-openssl", feature = "ssl-native-tls"),
+                not(feature = "ssl-rustls")
+            ))]
+            {
+                match ssl_config {
+                    Some(config) => Some(SslContext::from_pem(
+                        config.certificate,
+                        Zeroizing::new(config.private_key),
+                    )?),
+                    None => None,
+                }
+            }
+            #[cfg(not(any(
+                feature = "ssl-openssl",
+                feature = "ssl-rustls",
+                feature = "ssl-native-tls"
+            )))]
+            {
+                match ssl_config {
+                    Some(_) => {
+                        return Err(
+                            "Building a server with SSL requires enabling the `ssl` feature in tiny-http"
+                                .into(),
+                        );
+                    }
+                    None => None,
+                }
             }
         };
 

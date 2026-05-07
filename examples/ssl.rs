@@ -17,14 +17,27 @@ fn main() {
 fn main() {
     use tiny_http::{Response, Server};
 
-    let server = Server::https(
-        "0.0.0.0:8000",
-        tiny_http::SslConfig {
-            certificate: include_bytes!("ssl-cert.pem").to_vec(),
-            private_key: include_bytes!("ssl-key.pem").to_vec(),
-        },
-    )
-    .unwrap();
+    let ssl = {
+        #[cfg(feature = "ssl-rustls")]
+        {
+            tiny_http::SslConfig::Pem {
+                certificate: include_bytes!("ssl-cert.pem").to_vec(),
+                private_key: include_bytes!("ssl-key.pem").to_vec(),
+            }
+        }
+        #[cfg(all(
+            any(feature = "ssl-openssl", feature = "ssl-native-tls"),
+            not(feature = "ssl-rustls")
+        ))]
+        {
+            tiny_http::SslConfig {
+                certificate: include_bytes!("ssl-cert.pem").to_vec(),
+                private_key: include_bytes!("ssl-key.pem").to_vec(),
+            }
+        }
+    };
+
+    let server = Server::https("0.0.0.0:8000", ssl).unwrap();
 
     println!(
         "Note: connecting to this server will likely give you a warning from your browser \
