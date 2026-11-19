@@ -1,11 +1,11 @@
 use crate::connection::Connection;
 use crate::util::refined_tcp_stream::Stream as RefinedStream;
+use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
 use std::error::Error;
 use std::io::{Read, Write};
 use std::net::{Shutdown, SocketAddr};
 use std::sync::{Arc, Mutex};
 use zeroize::Zeroizing;
-use std::io::Cursor;
 
 /// A wrapper around an owned Rustls connection and corresponding stream.
 ///
@@ -70,19 +70,23 @@ impl RustlsContext {
         certificates: Vec<u8>,
         private_key: Zeroizing<Vec<u8>>,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
-
-        let mut certificate_cursor = Cursor::new(certificates);
-        let certificate_chain = rustls_pemfile::certs(&mut certificate_cursor);
-        let certificate_chain: Vec<rustls::pki_types::CertificateDer<'static>> = certificate_chain
-            .into_iter()
-            .filter_map(Result::ok)
-            .collect();
+        let certificate_chain: Vec<CertificateDer<'static>> =
+            CertificateDer::pem_slice_iter(&certificates)
+                .filter_map(Result::ok)
+                .collect();
         if certificate_chain.is_empty() {
             return Err("Couldn't extract certificate chain from config.".into());
         }
 
-        let private_key = rustls_pemfile::private_key(&mut private_key.as_slice())?
-            .ok_or("Couldn't extract private key from config.")?;
+        let private_key =
+            PrivateKeyDer::from_pem_slice(private_key.as_slice()).map_err(|e| match e {
+                rustls::pki_types::pem::Error::NoItemsFound => {
+                    Box::<dyn Error + Send + Sync>::from(
+                        "Couldn't extract private key from config.",
+                    )
+                }
+                other => Box::<dyn Error + Send + Sync>::from(other),
+            })?;
 
         let tls_conf = rustls::ServerConfig::builder()
             .with_no_client_auth()

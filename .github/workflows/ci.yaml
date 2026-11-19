@@ -39,7 +39,6 @@ jobs:
         rust:
           - stable
           - nightly
-          - 1.57
         features:
           - default
           - ssl-openssl

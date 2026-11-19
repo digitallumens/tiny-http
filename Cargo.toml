@@ -9,13 +9,13 @@ keywords = ["http", "server", "web"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/tiny-http/tiny-http"
 edition = "2018"
-rust-version = "1.57"
+rust-version = "1.85"
 
 [features]
 default = ["log"]
 ssl = ["ssl-openssl"]
 ssl-openssl = ["openssl", "zeroize"]
-ssl-rustls = ["rustls", "rustls-pemfile", "zeroize"]
+ssl-rustls = ["rustls", "zeroize"]
 ssl-native-tls = ["native-tls", "zeroize"]
 
 [dependencies]
@@ -26,13 +26,12 @@ httpdate = "1.0.2"
 log = { version = "0.4.4", optional = true }
 openssl = { version = "0.10", optional = true }
 rustls = { version = "0.23", optional = true, default-features = false, features = ["std", "tls12", "custom-provider"] }
-rustls-pemfile = { version = "2", optional = true }
 zeroize = { version = "1", optional = true }
 native-tls = { version = "0.2", optional = true }
 
 [dev-dependencies]
-rustc-serialize = "0.3"
-sha1 = "0.6.0"
+base64 = "0.23"
+sha1 = "0.11"
 fdlimit = "0.1"
 
 [package.metadata.docs.rs]
